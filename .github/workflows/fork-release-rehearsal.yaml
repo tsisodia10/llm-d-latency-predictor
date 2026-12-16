@@ -22,12 +22,12 @@ jobs:
       - name: Pin source and identify plan
         id: plan
         env:
-          SOURCE_SHA: ${{ github.event.before }}
+          SOURCE_SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
           VERSION: v0.0.0-rc.1
         run: |
-          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || "$SOURCE_SHA" == '0000000000000000000000000000000000000000' ]]; then
-            echo '::error::The rehearsal branch must already exist before this trigger commit.'
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::The rehearsal source must be a full Git SHA.'
             exit 1
           fi
           payload=$(printf '{"mode":"dry-run","repository":"%s","source_sha":"%s","version":"%s"}' \
@@ -41,6 +41,7 @@ jobs:
     needs: plan
     permissions:
       contents: read
+      packages: read
     uses: ./.github/workflows/reusable-release.yml
     with:
       repository: ${{ github.repository }}
