@@ -1,0 +1,50 @@
+# This fork-only workflow proves the release contract without publishing. It is
+# intentionally excluded from the upstream pull request.
+
+name: Fork-only release rehearsal
+
+on:
+  push:
+    branches:
+      - codex/fork-rehearsal
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Prepare immutable fork plan
+    runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.plan.outputs.source_sha }}
+      plan_sha256: ${{ steps.plan.outputs.plan_sha256 }}
+    steps:
+      - name: Pin source and identify plan
+        id: plan
+        env:
+          SOURCE_SHA: ${{ github.event.before }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: v0.0.0-rc.1
+        run: |
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || "$SOURCE_SHA" == '0000000000000000000000000000000000000000' ]]; then
+            echo '::error::The rehearsal branch must already exist before this trigger commit.'
+            exit 1
+          fi
+          payload=$(printf '{"mode":"dry-run","repository":"%s","source_sha":"%s","version":"%s"}' \
+            "$REPOSITORY" "$SOURCE_SHA" "$VERSION")
+          plan_sha256=$(printf '%s' "$payload" | sha256sum | cut -d' ' -f1)
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "plan_sha256=$plan_sha256" >> "$GITHUB_OUTPUT"
+
+  rehearse:
+    name: Build without publishing
+    needs: plan
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-release.yml
+    with:
+      repository: ${{ github.repository }}
+      version: v0.0.0-rc.1
+      source_sha: ${{ needs.plan.outputs.source_sha }}
+      plan_sha256: ${{ needs.plan.outputs.plan_sha256 }}
+      dry_run: true
